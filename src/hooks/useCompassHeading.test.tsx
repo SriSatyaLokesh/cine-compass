@@ -13,6 +13,19 @@ describe('useCompassHeading', () => {
     expect(result.current.headingDegrees).toBeNull();
   });
 
+  it('ignores iOS webkitCompassHeading -1 sentinel without activating live mode', () => {
+    const { result } = renderHook(() => useCompassHeading());
+
+    act(() => {
+      const evt = new Event('deviceorientation') as Event & { webkitCompassHeading?: number };
+      evt.webkitCompassHeading = -1;
+      window.dispatchEvent(evt);
+    });
+
+    expect(result.current.mode).toBe('north-up');
+    expect(result.current.headingDegrees).toBeNull();
+  });
+
   it('switches to live mode on iOS webkitCompassHeading and Android deviceorientationabsolute', () => {
     const { result } = renderHook(() => useCompassHeading());
 

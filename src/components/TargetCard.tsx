@@ -8,7 +8,7 @@ interface TargetCardProps {
   candidateIndex: number;
   totalCandidates: number;
   searchRadiusMeters: number;
-  isSearchingWider: boolean;
+  isFetching: boolean;
   nowMs: number;
   onNextNearest: () => void;
   onResetToFirst: () => void;
@@ -26,7 +26,7 @@ export function TargetCard({
   candidateIndex,
   totalCandidates,
   searchRadiusMeters,
-  isSearchingWider,
+  isFetching,
   nowMs,
   onNextNearest,
   onResetToFirst,
@@ -66,6 +66,11 @@ export function TargetCard({
         <span className={statusTone} role="status">
           {statusLabel}
         </span>
+        {isFetching ? (
+          <span className="refresh-indicator" aria-live="polite">
+            Refreshing…
+          </span>
+        ) : null}
       </div>
 
       {mode === 'cinema' && target.nextScreening ? (
@@ -76,7 +81,7 @@ export function TargetCard({
             <span className="screening-time">{formatLocalTime(target.nextScreening.startTime)}</span>
             <span className="screening-runtime">{target.nextScreening.runtimeMinutes} min</span>
             <span className="screening-source">
-              {target.showtimeSource === 'live' ? 'Live showtimes' : 'Estimated schedule'}
+              {target.showtimeSource === 'live' ? 'Live showtimes' : 'Demo schedule (no live feed)'}
             </span>
           </div>
           <p className="screening-buffer">
@@ -106,10 +111,10 @@ export function TargetCard({
             <button
               type="button"
               className="btn btn--secondary"
-              disabled={isSearchingWider}
+              disabled={isFetching}
               onClick={onSearchWider}
             >
-              {isSearchingWider ? 'Searching wider…' : 'Search wider'}
+              {isFetching ? 'Searching wider…' : 'Search wider'}
             </button>
           ) : null}
         </div>

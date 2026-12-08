@@ -4,7 +4,7 @@ export const RADIUS_STEPS_METERS = [3000, 8000, 15000] as const;
 
 const DEFAULT_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
 ];
 
 const MODE_FILTERS: Record<VenueMode, string> = {
@@ -93,34 +93,83 @@ function writeJson(storage: Storage | undefined, key: string, value: unknown): v
   }
 }
 
+/** Returns true when an error represents a request cancellation. */
+export function isAbortError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err as { name?: unknown }).name === 'AbortError'
+  );
+}
+
+/** Combines a timeout AbortSignal with an optional caller AbortSignal. */
+export function createRequestSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!signal) return timeoutSignal;
+  return typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([timeoutSignal, signal])
+    : signal;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  throw signal.reason instanceof Error
+    ? signal.reason
+    : new DOMException('The operation was aborted.', 'AbortError');
+}
+
+async function parseOverpassPayload(response: Response): Promise<{
+  elements?: unknown;
+  error?: unknown;
+  remark?: unknown;
+}> {
+  if (typeof response.text === 'function') {
+    const raw = await response.text();
+    return JSON.parse(raw) as { elements?: unknown; error?: unknown; remark?: unknown };
+  }
+  return (await response.json()) as { elements?: unknown; error?: unknown; remark?: unknown };
+}
+
 async function queryOverpass(
   query: string,
   endpoints: string[],
   fetchImpl: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<OverpassElement[]> {
-  let lastError: unknown;
   const body = new URLSearchParams({ data: query }).toString();
 
   for (const endpoint of endpoints) {
+    throwIfAborted(signal);
     try {
       const response = await fetchImpl(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body,
-        signal: AbortSignal.timeout(12000),
+        signal: createRequestSignal(12000, signal),
       });
       if (!response.ok) {
-        lastError = new Error(`Overpass HTTP ${response.status}`);
         continue;
       }
-      const data = (await response.json()) as { elements?: OverpassElement[] };
-      return data.elements ?? [];
+      const data = await parseOverpassPayload(response);
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !Array.isArray(data.elements) ||
+        Boolean(data.error) ||
+        (Boolean(data.remark) && data.elements.length === 0)
+      ) {
+        continue;
+      }
+      return data.elements as OverpassElement[];
     } catch (err) {
-      lastError = err;
+      if (signal?.aborted) {
+        throw err;
+      }
     }
   }
 
-  throw lastError instanceof Error ? lastError : new Error('All Overpass endpoints failed');
+  throw new Error('Nearby map service is busy or unavailable right now. Please try again shortly.');
 }
 
 /** Fetches nearby OSM venues with expanding search radius and session caching. */
@@ -132,9 +181,11 @@ export async function fetchNearbyVenues(
     fetchImpl?: typeof fetch;
     storage?: Storage;
     endpoints?: string[];
+    signal?: AbortSignal;
     isAcceptable?: (venues: Venue[], radiusMeters: number) => Promise<boolean> | boolean;
   },
 ): Promise<{ venues: Venue[]; radiusMeters: number; fromCache: boolean }> {
+  throwIfAborted(options?.signal);
   const startRadiusMeters = options?.startRadiusMeters ?? RADIUS_STEPS_METERS[0];
   const fetchImpl = options?.fetchImpl ?? fetch;
   const storage =
@@ -162,15 +213,23 @@ export async function fetchNearbyVenues(
   let lastFromCache = false;
 
   for (const radiusMeters of radii) {
+    throwIfAborted(options?.signal);
     const radiusKey = `cine-compass:overpass:v1:${mode}:${coordKey}:${radiusMeters}`;
     const cachedVenues = readJson<Venue[]>(storage, radiusKey);
     const fromCache = cachedVenues !== null;
     const venues =
       cachedVenues ??
       normalizeOverpassElements(
-        await queryOverpass(buildOverpassQuery(mode, coords, radiusMeters), endpoints, fetchImpl),
+        await queryOverpass(
+          buildOverpassQuery(mode, coords, radiusMeters),
+          endpoints,
+          fetchImpl,
+          options?.signal,
+        ),
         mode,
       );
+
+    throwIfAborted(options?.signal);
 
     if (!fromCache) {
       writeJson(storage, radiusKey, venues);
@@ -180,6 +239,7 @@ export async function fetchNearbyVenues(
     lastFromCache = fromCache;
 
     if (await accept(venues, radiusMeters)) {
+      throwIfAborted(options?.signal);
       if (!isAcceptable) {
         writeJson(storage, resolvedKey, { venues, radiusMeters });
       }
@@ -187,6 +247,7 @@ export async function fetchNearbyVenues(
     }
   }
 
+  throwIfAborted(options?.signal);
   const lastRadius = radii[radii.length - 1];
   if (!isAcceptable) {
     writeJson(storage, resolvedKey, { venues: lastVenues, radiusMeters: lastRadius });

@@ -3,10 +3,9 @@ import { CompassDial } from './components/CompassDial';
 import { ModeSelector } from './components/ModeSelector';
 import { SettingsModal } from './components/SettingsModal';
 import { TargetCard } from './components/TargetCard';
-import { useCompassHeading } from './hooks/useCompassHeading';
 import { useGeolocation } from './hooks/useGeolocation';
-import { formatDistance } from './lib/geo';
-import { fetchNearbyVenues, RADIUS_STEPS_METERS } from './lib/overpass';
+import { formatDistance, haversineDistanceMeters } from './lib/geo';
+import { fetchNearbyVenues, isAbortError, RADIUS_STEPS_METERS } from './lib/overpass';
 import { rankCinemaTargets, rankDrinkTargets } from './lib/ranking';
 import { fetchShowtimesForCinemas, type ShowtimeProxyConfig } from './lib/showtimes';
 import type { Coordinates, Screening, Venue, VenueMode } from './lib/types';
@@ -16,7 +15,7 @@ const PROXY_CONFIG_KEY = 'cine-compass:proxy-config';
 
 interface FetchedState {
   mode: VenueMode;
-  coordKey: string;
+  coords: Coordinates;
   venues: Venue[];
   radiusMeters: number;
   showtimes: Record<string, { screenings: Screening[]; source: 'live' | 'simulated' }>;
@@ -88,7 +87,6 @@ export default function App() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const geo = useGeolocation(manualCoords);
-  const compass = useCompassHeading();
 
   const coordsRef = useRef<Coordinates | null>(geo.coords);
   useEffect(() => {
@@ -113,7 +111,7 @@ export default function App() {
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
 
@@ -125,25 +123,28 @@ export default function App() {
 
         const discovery = await fetchNearbyVenues(mode, coords, {
           startRadiusMeters,
+          signal: controller.signal,
           isAcceptable: async (venues, radiusMeters) => {
-            if (cancelled) return true;
+            if (controller.signal.aborted) return true;
             if (mode === 'cinema') {
               if (venues.length === 0) {
                 showtimes = {};
                 return false;
               }
-              showtimes = await fetchShowtimesForCinemas(venues, coords, radiusMeters, now, proxy);
+              showtimes = await fetchShowtimesForCinemas(venues, coords, radiusMeters, now, proxy, {
+                signal: controller.signal,
+              });
               return rankCinemaTargets(venues, showtimes, coords, now).length > 0;
             }
             return rankDrinkTargets(venues, coords, now).length > 0;
           },
         });
 
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
 
         setFetched({
           mode,
-          coordKey,
+          coords,
           venues: discovery.venues,
           radiusMeters: discovery.radiusMeters,
           showtimes,
@@ -151,11 +152,10 @@ export default function App() {
         setNowMs(now.getTime());
         setCandidateIndex(0);
       } catch (err) {
-        if (cancelled) return;
-        setFetched(null);
+        if (controller.signal.aborted || isAbortError(err)) return;
         setError(err instanceof Error ? err.message : 'Unable to reach venue directory.');
       } finally {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setLoading(false);
         }
       }
@@ -163,12 +163,17 @@ export default function App() {
 
     void run();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [mode, coordKey, startRadiusMeters, proxyUrl, proxyToken, retryNonce]);
 
   const activeData =
-    fetched && fetched.mode === mode && fetched.coordKey === coordKey ? fetched : null;
+    fetched &&
+    fetched.mode === mode &&
+    geo.coords !== null &&
+    haversineDistanceMeters(fetched.coords, geo.coords) < fetched.radiusMeters
+      ? fetched
+      : null;
 
   const targets = useMemo(() => {
     if (!geo.coords || !activeData) return [];
@@ -207,6 +212,7 @@ export default function App() {
       // Ignore storage failures.
     }
     setManualCoords(null);
+    geo.retryGps();
     setStartRadiusMeters(RADIUS_STEPS_METERS[0]);
     setCandidateIndex(0);
   };
@@ -283,7 +289,7 @@ export default function App() {
       );
     }
 
-    if (loading || !activeData) {
+    if (!activeData) {
       return (
         <section className="state-panel" aria-live="polite">
           <h2 className="state-title">Scanning nearby venues</h2>
@@ -333,7 +339,7 @@ export default function App() {
         candidateIndex={safeIndex}
         totalCandidates={targets.length}
         searchRadiusMeters={currentRadiusMeters}
-        isSearchingWider={loading}
+        isFetching={loading}
         nowMs={nowMs}
         onNextNearest={() => setCandidateIndex((i) => (i + 1) % targets.length)}
         onResetToFirst={() => setCandidateIndex(0)}
@@ -375,7 +381,7 @@ export default function App() {
         <ModeSelector mode={mode} onChange={handleModeChange} />
 
         <main>
-          <CompassDial target={activeTarget} compass={compass} isLoading={loading} />
+          <CompassDial target={activeTarget} isLoading={loading} />
           {renderBody()}
         </main>
       </div>

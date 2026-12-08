@@ -64,6 +64,7 @@ describe('useGeolocation', () => {
       coords: { lat: 12.9716, lng: 77.5946 },
       source: 'gps',
       status: 'ready',
+      retryGps: expect.any(Function),
     });
 
     act(() => {
@@ -74,7 +75,7 @@ describe('useGeolocation', () => {
     expect(result.current.source).toBe('gps');
   });
 
-  it('clears coords and marks status denied on PERMISSION_DENIED (code 1)', () => {
+  it('clears coords and marks status denied on PERMISSION_DENIED (code 1) and restarts on retryGps', () => {
     const geo = installMockGeolocation();
     restoreGeo = geo.restore;
 
@@ -93,7 +94,15 @@ describe('useGeolocation', () => {
       source: 'none',
       status: 'denied',
       errorMessage: 'User denied Geolocation',
+      retryGps: expect.any(Function),
     });
+
+    act(() => {
+      result.current.retryGps();
+    });
+    expect(result.current.status).toBe('locating');
+    expect(geo.clearWatch).toHaveBeenCalledTimes(1);
+    expect(geo.watchPosition).toHaveBeenCalledTimes(2);
   });
 
   it('does not re-run watchPosition when manualCoords object identity changes', () => {

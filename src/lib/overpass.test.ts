@@ -164,4 +164,80 @@ describe('overpass discovery', () => {
     expect(res.venues.map((v) => v.name)).toEqual(['Only Closed Bar']);
     expect(mockFetch).toHaveBeenCalledTimes(3);
   });
+
+  it('rejects HTTP 200 error/timeout payloads and XML responses, falling back to mirrors without caching empty results', async () => {
+    const storage = createMemoryStorage();
+    const errorFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ error: 'Overpass busy' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ remark: 'runtime error: Query timed out', elements: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => '<?xml version="1.0" encoding="UTF-8"?><osm><remark>busy</remark></osm>',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () =>
+          JSON.stringify({
+            elements: [{ type: 'node', id: 41, lat: 12.97, lon: 77.59, tags: { name: 'Recovered Cinema' } }],
+          }),
+      });
+
+    const recovered = await fetchNearbyVenues('cinema', coords, {
+      fetchImpl: errorFetch as unknown as typeof fetch,
+      storage,
+      endpoints: [
+        'https://mirror1.example/api',
+        'https://mirror2.example/api',
+        'https://mirror3.example/api',
+        'https://mirror4.example/api',
+      ],
+    });
+    expect(recovered.venues.map((v) => v.name)).toEqual(['Recovered Cinema']);
+    expect(errorFetch).toHaveBeenCalledTimes(4);
+
+    const allFailStorage = createMemoryStorage();
+    const allFailFetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, text: async () => '<html><body>504 Gateway</body></html>' })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ remark: 'runtime error: Query timed out', elements: [] }),
+      });
+
+    await expect(
+      fetchNearbyVenues('cinema', coords, {
+        fetchImpl: allFailFetch as unknown as typeof fetch,
+        storage: allFailStorage,
+        endpoints: ['https://primary.example/api', 'https://backup.example/api'],
+      }),
+    ).rejects.toThrow('Nearby map service is busy or unavailable right now. Please try again shortly.');
+
+    expect(allFailStorage.getItem('cine-compass:overpass:v1:cinema:12.972,77.595:3000')).toBeNull();
+  });
+
+  it('aborts immediately without hitting backup mirrors when caller signal is aborted', async () => {
+    const controller = new AbortController();
+    const abortFetch = vi.fn().mockImplementation(async () => {
+      controller.abort();
+      throw new DOMException('The operation was aborted.', 'AbortError');
+    });
+
+    await expect(
+      fetchNearbyVenues('bar', coords, {
+        fetchImpl: abortFetch as unknown as typeof fetch,
+        storage: createMemoryStorage(),
+        endpoints: ['https://primary.example/api', 'https://backup.example/api'],
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(abortFetch).toHaveBeenCalledTimes(1);
+  });
 });

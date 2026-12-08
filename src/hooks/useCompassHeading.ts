@@ -32,7 +32,8 @@ function extractCompassHeading(event: CompassOrientationEvent): number | null {
 
   if (
     typeof event.webkitCompassHeading === 'number' &&
-    Number.isFinite(event.webkitCompassHeading)
+    Number.isFinite(event.webkitCompassHeading) &&
+    event.webkitCompassHeading >= 0
   ) {
     rawHeading = event.webkitCompassHeading;
   } else if (

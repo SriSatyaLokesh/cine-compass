@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { CompassHeadingState } from '../hooks/useCompassHeading';
+import { useCompassHeading } from '../hooks/useCompassHeading';
 import { cardinalDirection, formatDistance, stepSmoothedAngle } from '../lib/geo';
 import type { RankedTarget } from '../lib/types';
 
 interface CompassDialProps {
   target: RankedTarget | null;
-  compass: CompassHeadingState;
   isLoading?: boolean;
 }
 
@@ -18,7 +17,8 @@ const CARDINAL_POINTS = [
 ] as const;
 
 /** Precision pocket compass dial with machined bezel, rotating rose, and smoothed target needle. */
-export function CompassDial({ target, compass, isLoading = false }: CompassDialProps) {
+export function CompassDial({ target, isLoading = false }: CompassDialProps) {
+  const compass = useCompassHeading();
   const isLive = compass.mode === 'live' && compass.headingDegrees !== null;
   const heading = compass.headingDegrees ?? 0;
 
@@ -40,6 +40,12 @@ export function CompassDial({ target, compass, isLoading = false }: CompassDialP
       needle: stepSmoothedAngle(prev.needle, rawNeedleTarget),
     }));
   }, [rawDialTarget, rawNeedleTarget]);
+
+  const statusText = isLive
+    ? 'Live compass active'
+    : compass.needsPermission
+      ? 'Tap below to enable live phone compass'
+      : 'North-Up Mode (no phone compass detected)';
 
   return (
     <section className="compass-stage" aria-label="Compass navigation dial">
@@ -67,7 +73,10 @@ export function CompassDial({ target, compass, isLoading = false }: CompassDialP
                   className={pt.north ? 'compass-cardinal compass-cardinal--north' : 'compass-cardinal'}
                   x={pt.x}
                   y={pt.y}
-                  transform={`rotate(${-angles.dial} ${pt.x} ${pt.y})`}
+                  style={{
+                    transform: `rotate(${-angles.dial}deg)`,
+                    transformOrigin: `${pt.x}px ${pt.y}px`,
+                  }}
                 >
                   {pt.letter}
                 </text>
@@ -104,7 +113,7 @@ export function CompassDial({ target, compass, isLoading = false }: CompassDialP
 
       <div className="compass-controls">
         <p className="compass-mode-pill" role="status">
-          {isLive ? 'Live compass active' : 'North-Up Mode (no phone compass detected)'}
+          {statusText}
         </p>
 
         {compass.needsPermission ? (

@@ -34,6 +34,9 @@ export function SettingsModal({
   const [proxyUrl, setProxyUrl] = useState(proxyConfig?.url ?? '');
   const [bearerToken, setBearerToken] = useState(proxyConfig?.bearerToken ?? '');
   const [coordError, setCoordError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ section: 'location' | 'proxy'; message: string } | null>(
+    null,
+  );
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
@@ -45,6 +48,7 @@ export function SettingsModal({
     setProxyUrl(proxyConfig?.url ?? '');
     setBearerToken(proxyConfig?.bearerToken ?? '');
     setCoordError(null);
+    setFeedback(null);
   }, [open, manualCoords, proxyConfig]);
 
   useEffect(() => {
@@ -64,15 +68,18 @@ export function SettingsModal({
     event.preventDefault();
     if (latInput.trim() === '' || lngInput.trim() === '') {
       setCoordError('Enter valid latitude (-90 to 90) and longitude (-180 to 180).');
+      setFeedback(null);
       return;
     }
     const lat = Number(latInput);
     const lng = Number(lngInput);
     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
       setCoordError('Enter valid latitude (-90 to 90) and longitude (-180 to 180).');
+      setFeedback(null);
       return;
     }
     setCoordError(null);
+    setFeedback({ section: 'location', message: 'Location updated' });
     onSaveManualCoords({ lat, lng });
   };
 
@@ -80,6 +87,7 @@ export function SettingsModal({
     setLatInput(String(coords.lat));
     setLngInput(String(coords.lng));
     setCoordError(null);
+    setFeedback({ section: 'location', message: 'Location updated' });
     onSaveManualCoords(coords);
   };
 
@@ -89,12 +97,14 @@ export function SettingsModal({
     const trimmedToken = bearerToken.trim();
     if (!trimmedUrl) {
       onSaveProxyConfig(undefined);
+      setFeedback({ section: 'proxy', message: 'Proxy settings cleared' });
       return;
     }
     onSaveProxyConfig({
       url: trimmedUrl,
       bearerToken: trimmedToken || undefined,
     });
+    setFeedback({ section: 'proxy', message: 'Proxy settings saved' });
   };
 
   return (
@@ -157,7 +167,10 @@ export function SettingsModal({
                   type="number"
                   step="any"
                   value={latInput}
-                  onChange={(e) => setLatInput(e.target.value)}
+                  onChange={(e) => {
+                    setLatInput(e.target.value);
+                    setFeedback(null);
+                  }}
                 />
               </div>
 
@@ -171,7 +184,10 @@ export function SettingsModal({
                   type="number"
                   step="any"
                   value={lngInput}
-                  onChange={(e) => setLngInput(e.target.value)}
+                  onChange={(e) => {
+                    setLngInput(e.target.value);
+                    setFeedback(null);
+                  }}
                 />
               </div>
             </div>
@@ -179,6 +195,12 @@ export function SettingsModal({
             {coordError ? (
               <p className="form-error" role="alert">
                 {coordError}
+              </p>
+            ) : null}
+
+            {feedback?.section === 'location' ? (
+              <p className="form-status" role="status">
+                {feedback.message}
               </p>
             ) : null}
 
@@ -193,6 +215,7 @@ export function SettingsModal({
                   setLatInput('');
                   setLngInput('');
                   setCoordError(null);
+                  setFeedback({ section: 'location', message: 'Switched to live GPS' });
                   onUseLiveGps();
                 }}
               >
@@ -221,7 +244,10 @@ export function SettingsModal({
                 type="url"
                 placeholder="https://example.com/showtimes"
                 value={proxyUrl}
-                onChange={(e) => setProxyUrl(e.target.value)}
+                onChange={(e) => {
+                  setProxyUrl(e.target.value);
+                  setFeedback(null);
+                }}
               />
             </div>
 
@@ -235,9 +261,18 @@ export function SettingsModal({
                 type="password"
                 placeholder="Optional"
                 value={bearerToken}
-                onChange={(e) => setBearerToken(e.target.value)}
+                onChange={(e) => {
+                  setBearerToken(e.target.value);
+                  setFeedback(null);
+                }}
               />
             </div>
+
+            {feedback?.section === 'proxy' ? (
+              <p className="form-status" role="status">
+                {feedback.message}
+              </p>
+            ) : null}
 
             <div className="action-row">
               <button type="submit" className="btn btn--secondary">
@@ -249,6 +284,7 @@ export function SettingsModal({
                 onClick={() => {
                   setProxyUrl('');
                   setBearerToken('');
+                  setFeedback({ section: 'proxy', message: 'Proxy settings cleared' });
                   onSaveProxyConfig(undefined);
                 }}
               >

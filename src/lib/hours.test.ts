@@ -37,4 +37,14 @@ describe('evaluateOpeningHours', () => {
     expect(resOvernight.status).toBe('verified_open');
     expect(resOvernight.closesAt?.getHours()).toBe(2);
   });
+
+  it('evaluates holiday-tagged OSM rules (PH/SH) without failing on missing country metadata', () => {
+    const tOpen = new Date('2026-12-08T21:30:00'); // Tuesday
+    const openRes = evaluateOpeningHours('Mo-Fr 09:00-22:00; PH off', coords, tOpen);
+    expect(openRes.status).toBe('verified_open');
+    expect(openRes.closesAt?.getHours()).toBe(22);
+
+    const tClosed = new Date('2026-12-08T23:30:00'); // Tuesday
+    expect(evaluateOpeningHours('Mo-Fr 09:00-22:00; PH off', coords, tClosed).status).toBe('closed');
+  });
 });

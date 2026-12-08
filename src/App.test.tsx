@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
@@ -45,6 +45,7 @@ describe('Cine Compass App integration', () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByText('First Cinema')).toBeInTheDocument());
+    expect(screen.getByText('Demo schedule (no live feed)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /search wider/i })).not.toBeInTheDocument();
     expect(screen.getByText(/north-up mode \(no phone compass detected\)/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /verify showtimes/i })).toBeInTheDocument();
@@ -124,6 +125,8 @@ describe('Cine Compass App integration', () => {
     fireEvent.click(manualBtn);
 
     fireEvent.click(screen.getByRole('button', { name: /^london$/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Location updated');
     expect(JSON.parse(localStorage.getItem('cine-compass:manual-coords') ?? 'null')).toEqual({
       lat: 51.5074,
       lng: -0.1278,
@@ -136,6 +139,7 @@ describe('Cine Compass App integration', () => {
       target: { value: 'secret-token' },
     });
     fireEvent.click(screen.getByRole('button', { name: /save proxy/i }));
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Proxy settings saved');
 
     expect(JSON.parse(localStorage.getItem('cine-compass:proxy-config') ?? 'null')).toEqual({
       url: 'https://showtimes.example.com/api',
@@ -305,5 +309,84 @@ describe('Cine Compass App integration', () => {
     fireEvent.change(screen.getByLabelText(/latitude/i), { target: { value: '12.9716' } });
     fireEvent.click(screen.getByRole('button', { name: /save proxy/i }));
     expect(screen.getByLabelText(/latitude/i)).toHaveValue(12.9716);
+  });
+
+  it('preserves active target with Refreshing indicator across ~111m GPS boundary and aborts stale fetch on mode switch', async () => {
+    let onGeoSuccess: PositionCallback | null = null;
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        watchPosition: vi.fn((cb: PositionCallback) => {
+          onGeoSuccess = cb;
+          return 1;
+        }),
+        clearWatch: vi.fn(),
+      },
+    });
+
+    let cinemaSignalAborted = false;
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      const body = decodeURIComponent(String(init?.body ?? ''));
+      if (body.includes('bar')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            elements: [
+              { type: 'node', id: 802, lat: 40.7495, lon: -73.9857, tags: { name: 'Night Cap Bar', opening_hours: '24/7' } },
+            ],
+          }),
+        } as Response);
+      }
+      if (body.includes('40.7484')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            elements: [
+              { type: 'node', id: 801, lat: 40.749, lon: -73.9857, tags: { name: 'Cell One Cinema' } },
+            ],
+          }),
+        } as Response);
+      }
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          cinemaSignalAborted = true;
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        });
+      });
+    });
+
+    try {
+      render(<App />);
+
+      act(() => {
+        onGeoSuccess?.({ coords: { latitude: 40.7484, longitude: -73.9857 } } as GeolocationPosition);
+      });
+
+      await waitFor(() => expect(screen.getByText('Cell One Cinema')).toBeInTheDocument());
+
+      // Cross ~111m GPS cell boundary (40.7484 -> 40.7496 changes toFixed(3) key)
+      act(() => {
+        onGeoSuccess?.({ coords: { latitude: 40.7496, longitude: -73.9857 } } as GeolocationPosition);
+      });
+
+      await waitFor(() => expect(screen.getByText('Refreshing…')).toBeInTheDocument());
+      expect(screen.getByText('Cell One Cinema')).toBeInTheDocument();
+      expect(screen.queryByText(/scanning nearby venues/i)).not.toBeInTheDocument();
+
+      // Switch modes mid-flight: aborts pending cinema fetch cleanly without showing error
+      fireEvent.click(screen.getByRole('button', { name: /^bar$/i }));
+      await waitFor(() => expect(screen.getByText('Night Cap Bar')).toBeInTheDocument());
+      expect(cinemaSignalAborted).toBe(true);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalled();
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(navigator, 'geolocation', descriptor);
+      } else {
+        delete (navigator as { geolocation?: unknown }).geolocation;
+      }
+    }
   });
 });

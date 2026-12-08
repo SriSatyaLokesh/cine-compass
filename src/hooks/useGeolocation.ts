@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Coordinates } from '../lib/types';
 
 export interface GeolocationState {
@@ -6,6 +6,7 @@ export interface GeolocationState {
   source: 'gps' | 'manual' | 'none';
   status: 'locating' | 'ready' | 'denied' | 'unavailable';
   errorMessage?: string;
+  retryGps: () => void;
 }
 
 const GEOLOCATION_OPTIONS: PositionOptions = {
@@ -18,11 +19,21 @@ const GEOLOCATION_OPTIONS: PositionOptions = {
 export function useGeolocation(manualCoords: Coordinates | null): GeolocationState {
   const hasGeolocation = typeof navigator !== 'undefined' && 'geolocation' in navigator;
 
-  const [gpsState, setGpsState] = useState<GeolocationState>({
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [gpsState, setGpsState] = useState<Omit<GeolocationState, 'retryGps'>>({
     coords: null,
     source: 'none',
     status: 'locating',
   });
+
+  const retryGps = useCallback(() => {
+    setGpsState((prev) =>
+      prev.coords !== null
+        ? prev
+        : { coords: null, source: 'none', status: 'locating' },
+    );
+    setRetryNonce((n) => n + 1);
+  }, []);
 
   const useGps = manualCoords === null;
 
@@ -61,13 +72,14 @@ export function useGeolocation(manualCoords: Coordinates | null): GeolocationSta
     return () => {
       geolocation.clearWatch(watchId);
     };
-  }, [useGps, hasGeolocation]);
+  }, [useGps, hasGeolocation, retryNonce]);
 
   if (manualCoords !== null) {
     return {
       coords: manualCoords,
       source: 'manual',
       status: 'ready',
+      retryGps,
     };
   }
 
@@ -77,8 +89,9 @@ export function useGeolocation(manualCoords: Coordinates | null): GeolocationSta
       source: 'none',
       status: 'unavailable',
       errorMessage: 'Geolocation is unavailable in this browser.',
+      retryGps,
     };
   }
 
-  return gpsState;
+  return { ...gpsState, retryGps };
 }

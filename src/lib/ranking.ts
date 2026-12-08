@@ -7,6 +7,8 @@ import {
 import { evaluateOpeningHours } from './hours';
 import type { Coordinates, RankedTarget, Screening, Venue } from './types';
 
+const MAX_LOOKAHEAD_MS = 6 * 60 * 60_000;
+
 function computeTargetBase(
   venue: Venue,
   coords: Coordinates,
@@ -57,11 +59,16 @@ export function rankCinemaTargets(
     const base = computeTargetBase(venue, coords, now);
     const travelBufferMinutes = cinemaArrivalBufferMinutes(base.distanceMeters);
     const cutoffMs = now.getTime() + travelBufferMinutes * 60_000;
+    const maxStartMs = now.getTime() + MAX_LOOKAHEAD_MS;
 
     let nextScreening: Screening | undefined;
     for (const screening of showtimes.screenings) {
       const startMs = screening.startTime.getTime();
-      if (startMs >= cutoffMs && (!nextScreening || startMs < nextScreening.startTime.getTime())) {
+      if (
+        startMs >= cutoffMs &&
+        startMs <= maxStartMs &&
+        (!nextScreening || startMs < nextScreening.startTime.getTime())
+      ) {
         nextScreening = screening;
       }
     }

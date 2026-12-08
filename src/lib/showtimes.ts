@@ -1,3 +1,4 @@
+import { createRequestSignal } from './overpass';
 import type { Coordinates, Screening, Venue } from './types';
 
 export interface ShowtimeProxyConfig {
@@ -182,9 +183,14 @@ export async function fetchShowtimesForCinemas(
   radiusMeters: number,
   now: Date,
   proxyConfig?: ShowtimeProxyConfig,
-  options?: { fetchImpl?: typeof fetch; storage?: Storage },
+  options?: { fetchImpl?: typeof fetch; storage?: Storage; signal?: AbortSignal },
 ): Promise<Record<string, { screenings: Screening[]; source: 'live' | 'simulated' }>> {
   const result: Record<string, { screenings: Screening[]; source: 'live' | 'simulated' }> = {};
+  if (options?.signal?.aborted) {
+    throw options.signal.reason instanceof Error
+      ? options.signal.reason
+      : new DOMException('The operation was aborted.', 'AbortError');
+  }
   if (cinemas.length === 0) return result;
 
   const proxyUrl = proxyConfig?.url?.trim();
@@ -216,7 +222,7 @@ export async function fetchShowtimesForCinemas(
         const response = await fetchImpl(requestUrl.toString(), {
           method: 'GET',
           headers,
-          signal: AbortSignal.timeout(10000),
+          signal: createRequestSignal(10000, options?.signal),
         });
 
         if (response.ok) {
@@ -226,7 +232,10 @@ export async function fetchShowtimesForCinemas(
             writeJson(storage, cacheKey, { cinemas: proxyCinemas });
           }
         }
-      } catch {
+      } catch (err) {
+        if (options?.signal?.aborted) {
+          throw err;
+        }
         // Fall back to deterministic simulated schedules on proxy error.
       }
     }

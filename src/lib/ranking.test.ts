@@ -56,4 +56,24 @@ describe('ranking', () => {
     expect(ranked[1].nextScreening?.title).toBe('Catchable Feature');
     expect(ranked[1].travelBufferMinutes).toBeGreaterThanOrEqual(10);
   });
+
+  it('excludes screenings starting more than 6 hours from now', () => {
+    const now = new Date('2026-12-08T02:00:00');
+    const cinema: Venue = { osmId: 'c10', name: 'Matinee House', mode: 'cinema', coords: { lat: 40.75, lng: -73.9857 } };
+    const ranked = rankCinemaTargets(
+      [cinema],
+      {
+        c10: {
+          source: 'simulated',
+          screenings: [
+            { title: 'Too Far Ahead', format: 'DCP', startTime: new Date('2026-12-08T11:30:00'), runtimeMinutes: 100 },
+            { title: 'Just Past Window', format: 'DCP', startTime: new Date('2026-12-08T08:01:00'), runtimeMinutes: 100 },
+          ],
+        },
+      },
+      user,
+      now,
+    );
+    expect(ranked).toHaveLength(0);
+  });
 });
