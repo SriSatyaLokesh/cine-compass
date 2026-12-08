@@ -398,4 +398,22 @@ describe('Cine Compass App integration', () => {
       }
     }
   });
+
+  it('shows About the developer section and portfolio link in footer and Settings', async () => {
+    render(<App />);
+
+    expect(screen.getByText(/built by satya k/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /developer portfolio/i })).toHaveAttribute(
+      'href',
+      'https://srisatyalokesh.is-a.dev',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: /about the developer/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /^portfolio$/i })).toHaveAttribute(
+      'href',
+      'https://srisatyalokesh.is-a.dev',
+    );
+  });
 });

@@ -384,6 +384,28 @@ export default function App() {
           <CompassDial target={activeTarget} isLoading={loading} />
           {renderBody()}
         </main>
+
+        <footer className="app-footer" aria-label="About the developer">
+          <span className="footer-credit">Built by Satya K</span>
+          <nav className="footer-links" aria-label="Developer links">
+            <a
+              className="footer-link"
+              href="https://srisatyalokesh.is-a.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Developer Portfolio
+            </a>
+            <a
+              className="footer-link"
+              href="https://github.com/SriSatyaLokesh/cine-compass"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open Source Repo
+            </a>
+          </nav>
+        </footer>
       </div>
 
       <SettingsModal

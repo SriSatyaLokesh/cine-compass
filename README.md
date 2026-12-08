@@ -94,6 +94,10 @@ Cinemas match by `osmId` first, then normalized case-insensitive `name`, falling
 - Mobile browsers require **HTTPS** (provided automatically by GitHub Pages and `localhost` during local development) for Geolocation and `DeviceOrientationEvent`.
 - Desktop browsers without magnetometers automatically render **North-Up Mode** with true compass bearing and distance.
 
+## Author
+
+Built by **Satya K** — [Portfolio](https://srisatyalokesh.is-a.dev) | [GitHub](https://github.com/SriSatyaLokesh)
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, test expectations, and Pull Request guidelines.

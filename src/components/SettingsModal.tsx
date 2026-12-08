@@ -297,6 +297,31 @@ export function SettingsModal({
             </div>
           </form>
         </section>
+
+        <section className="settings-section" aria-label="About the developer">
+          <h3 className="section-heading">About the developer</h3>
+          <p className="section-note">
+            Satya K is a Lead Engineer and Technical Architect building open-source AI and web tools.
+          </p>
+          <div className="action-row">
+            <a
+              className="action-link btn--secondary"
+              href="https://srisatyalokesh.is-a.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Portfolio
+            </a>
+            <a
+              className="action-link btn--quiet"
+              href="https://github.com/SriSatyaLokesh"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub
+            </a>
+          </div>
+        </section>
       </div>
     </div>
   );
