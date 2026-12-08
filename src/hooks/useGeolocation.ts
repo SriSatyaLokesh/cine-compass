@@ -24,12 +24,15 @@ export function useGeolocation(manualCoords: Coordinates | null): GeolocationSta
     status: 'locating',
   });
 
+  const useGps = manualCoords === null;
+
   useEffect(() => {
-    if (manualCoords !== null || !hasGeolocation) {
+    if (!useGps || !hasGeolocation) {
       return;
     }
 
-    const watchId = navigator.geolocation.watchPosition(
+    const geolocation = navigator.geolocation;
+    const watchId = geolocation.watchPosition(
       (position) => {
         setGpsState({
           coords: {
@@ -41,20 +44,24 @@ export function useGeolocation(manualCoords: Coordinates | null): GeolocationSta
         });
       },
       (error) => {
-        setGpsState({
-          coords: null,
-          source: 'none',
-          status: error.code === 1 ? 'denied' : 'unavailable',
-          errorMessage: error.message,
-        });
+        setGpsState((prev) =>
+          error.code !== 1 && prev.coords !== null
+            ? { ...prev, status: 'ready' }
+            : {
+                coords: null,
+                source: 'none',
+                status: error.code === 1 ? 'denied' : 'unavailable',
+                errorMessage: error.message,
+              },
+        );
       },
       GEOLOCATION_OPTIONS,
     );
 
     return () => {
-      navigator.geolocation.clearWatch(watchId);
+      geolocation.clearWatch(watchId);
     };
-  }, [manualCoords, hasGeolocation]);
+  }, [useGps, hasGeolocation]);
 
   if (manualCoords !== null) {
     return {

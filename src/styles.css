@@ -119,10 +119,14 @@ p {
   margin: 0;
 }
 
-button,
-input {
+button {
   font-family: var(--font-body);
   font-size: 15px;
+}
+
+input {
+  font-family: var(--font-body);
+  font-size: 1rem;
 }
 
 button,

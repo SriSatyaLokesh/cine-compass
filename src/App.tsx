@@ -119,20 +119,25 @@ export default function App() {
 
     const run = async () => {
       try {
-        const discovery = await fetchNearbyVenues(mode, coords, { startRadiusMeters });
-        if (cancelled) return;
-
         const now = new Date();
-        const showtimes =
-          mode === 'cinema'
-            ? await fetchShowtimesForCinemas(
-                discovery.venues,
-                coords,
-                discovery.radiusMeters,
-                now,
-                proxyUrl ? { url: proxyUrl, bearerToken: proxyToken } : undefined,
-              )
-            : {};
+        const proxy = proxyUrl ? { url: proxyUrl, bearerToken: proxyToken } : undefined;
+        let showtimes: FetchedState['showtimes'] = {};
+
+        const discovery = await fetchNearbyVenues(mode, coords, {
+          startRadiusMeters,
+          isAcceptable: async (venues, radiusMeters) => {
+            if (cancelled) return true;
+            if (mode === 'cinema') {
+              if (venues.length === 0) {
+                showtimes = {};
+                return false;
+              }
+              showtimes = await fetchShowtimesForCinemas(venues, coords, radiusMeters, now, proxy);
+              return rankCinemaTargets(venues, showtimes, coords, now).length > 0;
+            }
+            return rankDrinkTargets(venues, coords, now).length > 0;
+          },
+        });
 
         if (cancelled) return;
 
@@ -143,7 +148,7 @@ export default function App() {
           radiusMeters: discovery.radiusMeters,
           showtimes,
         });
-        setNowMs(Date.now());
+        setNowMs(now.getTime());
         setCandidateIndex(0);
       } catch (err) {
         if (cancelled) return;

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ShowtimeProxyConfig } from '../lib/showtimes';
 import type { Coordinates } from '../lib/types';
 
@@ -34,9 +34,12 @@ export function SettingsModal({
   const [proxyUrl, setProxyUrl] = useState(proxyConfig?.url ?? '');
   const [bearerToken, setBearerToken] = useState(proxyConfig?.bearerToken ?? '');
   const [coordError, setCoordError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!open || wasOpen) return;
     setLatInput(manualCoords ? String(manualCoords.lat) : '');
     setLngInput(manualCoords ? String(manualCoords.lng) : '');
     setProxyUrl(proxyConfig?.url ?? '');
@@ -187,6 +190,8 @@ export function SettingsModal({
                 type="button"
                 className="btn btn--quiet"
                 onClick={() => {
+                  setLatInput('');
+                  setLngInput('');
                   setCoordError(null);
                   onUseLiveGps();
                 }}

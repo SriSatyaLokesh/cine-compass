@@ -33,7 +33,8 @@ export function TargetCard({
   onSearchWider,
 }: TargetCardProps) {
   const { googleMapsUrl, appleMapsUrl } = buildMapsUrls(target.venue.coords, target.venue.name);
-  const canSearchWider = target.openStatus === 'unconfirmed' && searchRadiusMeters < 15000;
+  const canSearchWider =
+    mode !== 'cinema' && target.openStatus === 'unconfirmed' && searchRadiusMeters < 15000;
 
   let statusLabel = 'Hours unconfirmed';
   let statusTone = 'status-pill status-pill--unconfirmed';

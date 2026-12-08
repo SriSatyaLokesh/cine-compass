@@ -132,6 +132,7 @@ export async function fetchNearbyVenues(
     fetchImpl?: typeof fetch;
     storage?: Storage;
     endpoints?: string[];
+    isAcceptable?: (venues: Venue[], radiusMeters: number) => Promise<boolean> | boolean;
   },
 ): Promise<{ venues: Venue[]; radiusMeters: number; fromCache: boolean }> {
   const startRadiusMeters = options?.startRadiusMeters ?? RADIUS_STEPS_METERS[0];
@@ -139,19 +140,26 @@ export async function fetchNearbyVenues(
   const storage =
     options?.storage ?? (typeof sessionStorage !== 'undefined' ? sessionStorage : undefined);
   const endpoints = options?.endpoints ?? DEFAULT_ENDPOINTS;
+  const isAcceptable = options?.isAcceptable;
+  const accept = isAcceptable ?? ((v: Venue[]) => v.length > 0);
 
   const coordKey = `${coords.lat.toFixed(3)},${coords.lng.toFixed(3)}`;
   const resolvedKey = `cine-compass:overpass-resolved:v1:${mode}:${coordKey}:${startRadiusMeters}`;
 
-  const cachedResolved = readJson<{ venues: Venue[]; radiusMeters: number }>(storage, resolvedKey);
-  if (cachedResolved) {
-    return { ...cachedResolved, fromCache: true };
+  if (!isAcceptable) {
+    const cachedResolved = readJson<{ venues: Venue[]; radiusMeters: number }>(storage, resolvedKey);
+    if (cachedResolved) {
+      return { ...cachedResolved, fromCache: true };
+    }
   }
 
   const radii = [
     startRadiusMeters,
     ...RADIUS_STEPS_METERS.filter((r) => r > startRadiusMeters),
   ];
+
+  let lastVenues: Venue[] = [];
+  let lastFromCache = false;
 
   for (const radiusMeters of radii) {
     const radiusKey = `cine-compass:overpass:v1:${mode}:${coordKey}:${radiusMeters}`;
@@ -168,13 +176,20 @@ export async function fetchNearbyVenues(
       writeJson(storage, radiusKey, venues);
     }
 
-    if (venues.length > 0) {
-      writeJson(storage, resolvedKey, { venues, radiusMeters });
+    lastVenues = venues;
+    lastFromCache = fromCache;
+
+    if (await accept(venues, radiusMeters)) {
+      if (!isAcceptable) {
+        writeJson(storage, resolvedKey, { venues, radiusMeters });
+      }
       return { venues, radiusMeters, fromCache };
     }
   }
 
   const lastRadius = radii[radii.length - 1];
-  writeJson(storage, resolvedKey, { venues: [], radiusMeters: lastRadius });
-  return { venues: [], radiusMeters: lastRadius, fromCache: false };
+  if (!isAcceptable) {
+    writeJson(storage, resolvedKey, { venues: lastVenues, radiusMeters: lastRadius });
+  }
+  return { venues: lastVenues, radiusMeters: lastRadius, fromCache: lastFromCache };
 }

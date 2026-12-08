@@ -102,4 +102,66 @@ describe('overpass discovery', () => {
     expect(res.venues.map((v) => v.name)).toEqual(['Mirror Wine']);
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
+
+  it('expands radius via isAcceptable, skips resolvedKey shortcut, and reuses per-radius cache', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          elements: [
+            { type: 'node', id: 21, lat: 12.97, lon: 77.59, tags: { name: 'Closed Pub', opening_hours: '09:00-14:00' } },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          elements: [
+            { type: 'node', id: 22, lat: 12.99, lon: 77.61, tags: { name: 'Late Pub', opening_hours: '24/7' } },
+          ],
+        }),
+      });
+    const storage = createMemoryStorage();
+
+    const first = await fetchNearbyVenues('bar', coords, {
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      storage,
+      isAcceptable: (venues) => venues.some((v) => v.name === 'Late Pub'),
+    });
+    expect(first.radiusMeters).toBe(8000);
+    expect(first.venues.map((v) => v.name)).toEqual(['Late Pub']);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    // Next call with a stricter/different predicate re-evaluates using per-radius cache (0 extra fetches)
+    const second = await fetchNearbyVenues('bar', coords, {
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      storage,
+      isAcceptable: (venues) => venues.some((v) => v.name === 'Closed Pub'),
+    });
+    expect(second.radiusMeters).toBe(3000);
+    expect(second.fromCache).toBe(true);
+    expect(second.venues.map((v) => v.name)).toEqual(['Closed Pub']);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns last-radius venues when isAcceptable rejects every radius', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        elements: [
+          { type: 'node', id: 31, lat: 12.97, lon: 77.59, tags: { name: 'Only Closed Bar' } },
+        ],
+      }),
+    });
+
+    const res = await fetchNearbyVenues('bar', coords, {
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      storage: createMemoryStorage(),
+      isAcceptable: () => false,
+    });
+    expect(res.radiusMeters).toBe(15000);
+    expect(res.venues.map((v) => v.name)).toEqual(['Only Closed Bar']);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
 });

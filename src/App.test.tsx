@@ -45,6 +45,7 @@ describe('Cine Compass App integration', () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByText('First Cinema')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /search wider/i })).not.toBeInTheDocument();
     expect(screen.getByText(/north-up mode \(no phone compass detected\)/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /verify showtimes/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /open in google maps/i })).toHaveAttribute(
@@ -161,5 +162,148 @@ describe('Cine Compass App integration', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(/enter valid latitude/i);
     expect(localStorage.getItem('cine-compass:manual-coords')).toBeNull();
+  });
+
+  it('automatically expands from 3000 m to 8000 m when 3000 m only has a closed bar', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const body = decodeURIComponent(String(init?.body ?? ''));
+      if (body.includes('cinema')) {
+        return {
+          ok: true,
+          json: async () => ({
+            elements: [
+              { type: 'node', id: 500, lat: 40.749, lon: -73.985, tags: { name: 'Initial Cinema' } },
+            ],
+          }),
+        } as Response;
+      }
+      if (body.includes('around:3000')) {
+        return {
+          ok: true,
+          json: async () => ({
+            elements: [
+              {
+                type: 'node',
+                id: 501,
+                lat: 40.749,
+                lon: -73.985,
+                tags: { name: 'Daytime Cafe Bar', opening_hours: '09:00-14:00' },
+              },
+            ],
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          elements: [
+            {
+              type: 'node',
+              id: 502,
+              lat: 40.79,
+              lon: -73.985,
+              tags: { name: 'Night Owl Tavern', opening_hours: '17:00-02:00' },
+            },
+          ],
+        }),
+      } as Response;
+    });
+
+    localStorage.setItem('cine-compass:manual-coords', JSON.stringify({ lat: 40.7484, lng: -73.9857 }));
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('Initial Cinema')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^bar$/i }));
+    await waitFor(() => expect(screen.getByText('Night Owl Tavern')).toBeInTheDocument());
+    expect(screen.queryByText('Daytime Cafe Bar')).not.toBeInTheDocument();
+  });
+
+  it('automatically expands cinema search to 8000 m when 3000 m cinema has no catchable shows and reuses showtimes', async () => {
+    localStorage.setItem('cine-compass:manual-coords', JSON.stringify({ lat: 40.7484, lng: -73.9857 }));
+    localStorage.setItem(
+      'cine-compass:proxy-config',
+      JSON.stringify({ url: 'https://showtimes.example.com/api' }),
+    );
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('https://showtimes.example.com/api')) {
+        return {
+          ok: true,
+          json: async () => ({
+            cinemas: [
+              { osmId: 'node/601', screenings: [] },
+              {
+                osmId: 'node/602',
+                screenings: [
+                  {
+                    title: 'Stalker',
+                    format: '35mm',
+                    startTimeIso: new Date(2026, 11, 8, 20, 30, 0).toISOString(),
+                    runtimeMinutes: 162,
+                  },
+                ],
+              },
+            ],
+          }),
+        } as Response;
+      }
+
+      const body = decodeURIComponent(String(init?.body ?? ''));
+      if (body.includes('around:3000')) {
+        return {
+          ok: true,
+          json: async () => ({
+            elements: [
+              { type: 'node', id: 601, lat: 40.749, lon: -73.985, tags: { name: 'Sold Out Cinema' } },
+            ],
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          elements: [
+            { type: 'node', id: 601, lat: 40.749, lon: -73.985, tags: { name: 'Sold Out Cinema' } },
+            { type: 'node', id: 602, lat: 40.79, lon: -73.985, tags: { name: 'Repertory House' } },
+          ],
+        }),
+      } as Response;
+    });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('Repertory House')).toBeInTheDocument());
+    expect(screen.getByText('Stalker')).toBeInTheDocument();
+
+    const proxyCalls = fetchMock.mock.calls.filter(([input]) =>
+      String(input).startsWith('https://showtimes.example.com/api'),
+    );
+    expect(proxyCalls).toHaveLength(2);
+  });
+
+  it('keeps typed proxy URL intact when clicking a city preset before saving proxy', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ elements: [] }),
+    } as Response);
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /set location manually/i }));
+
+    const proxyInput = screen.getByLabelText(/showtime proxy url/i);
+    fireEvent.change(proxyInput, { target: { value: 'https://unsaved-proxy.example/api' } });
+    fireEvent.click(screen.getByRole('button', { name: /^london$/i }));
+
+    expect(proxyInput).toHaveValue('https://unsaved-proxy.example/api');
+    expect(screen.getByLabelText(/latitude/i)).toHaveValue(51.5074);
+
+    fireEvent.click(screen.getByRole('button', { name: /use live gps/i }));
+    expect(proxyInput).toHaveValue('https://unsaved-proxy.example/api');
+    expect(screen.getByLabelText(/latitude/i)).toHaveValue(null);
+
+    fireEvent.change(screen.getByLabelText(/latitude/i), { target: { value: '12.9716' } });
+    fireEvent.click(screen.getByRole('button', { name: /save proxy/i }));
+    expect(screen.getByLabelText(/latitude/i)).toHaveValue(12.9716);
   });
 });

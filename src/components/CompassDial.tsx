@@ -90,7 +90,7 @@ export function CompassDial({ target, compass, isLoading = false }: CompassDialP
                 <span className="telemetry-distance">{formatDistance(target.distanceMeters)}</span>
                 <div className="telemetry-row">
                   <span className="telemetry-reading">
-                    {Math.round(target.bearingDegrees)}° {cardinalDirection(target.bearingDegrees)}
+                    {Math.round(target.bearingDegrees) % 360}° {cardinalDirection(target.bearingDegrees)}
                   </span>
                   <span className="telemetry-eta">{target.walkMinutes} min walk</span>
                 </div>
