@@ -2,6 +2,13 @@
   "name": "cine-compass",
   "private": true,
   "version": "0.1.0",
+  "description": "Mobile-first pocket compass web app guiding cinephiles to the nearest catchable cinema showtime, open bar, or liquor store.",
+  "license": "MIT",
+  "homepage": "https://srisatyalokesh.github.io/cine-compass/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SriSatyaLokesh/cine-compass.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
