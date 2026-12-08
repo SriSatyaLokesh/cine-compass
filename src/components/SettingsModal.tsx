@@ -59,6 +59,10 @@ export function SettingsModal({
 
   const handleCoordsSubmit = (event: FormEvent) => {
     event.preventDefault();
+    if (latInput.trim() === '' || lngInput.trim() === '') {
+      setCoordError('Enter valid latitude (-90 to 90) and longitude (-180 to 180).');
+      return;
+    }
     const lat = Number(latInput);
     const lng = Number(lngInput);
     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {

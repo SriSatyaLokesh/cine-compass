@@ -145,4 +145,21 @@ describe('Cine Compass App integration', () => {
     await waitFor(() => expect(screen.getByText('Prince Charles Cinema')).toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalled();
   });
+
+  it('rejects blank coordinate inputs instead of saving (0, 0)', async () => {
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /set location manually/i }));
+    fireEvent.click(screen.getByRole('button', { name: /apply coordinates/i }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/enter valid latitude/i);
+    expect(localStorage.getItem('cine-compass:manual-coords')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/latitude/i), { target: { value: '12.9716' } });
+    fireEvent.change(screen.getByLabelText(/longitude/i), { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: /apply coordinates/i }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/enter valid latitude/i);
+    expect(localStorage.getItem('cine-compass:manual-coords')).toBeNull();
+  });
 });
