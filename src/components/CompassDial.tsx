@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react';
+import type { CompassHeadingState } from '../hooks/useCompassHeading';
+import { cardinalDirection, formatDistance, stepSmoothedAngle } from '../lib/geo';
+import type { RankedTarget } from '../lib/types';
+
+interface CompassDialProps {
+  target: RankedTarget | null;
+  compass: CompassHeadingState;
+  isLoading?: boolean;
+}
+
+const MAJOR_TICKS = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330] as const;
+const CARDINAL_POINTS = [
+  { letter: 'N', x: 120, y: 31, north: true },
+  { letter: 'E', x: 209, y: 120, north: false },
+  { letter: 'S', x: 120, y: 209, north: false },
+  { letter: 'W', x: 31, y: 120, north: false },
+] as const;
+
+/** Precision pocket compass dial with machined bezel, rotating rose, and smoothed target needle. */
+export function CompassDial({ target, compass, isLoading = false }: CompassDialProps) {
+  const isLive = compass.mode === 'live' && compass.headingDegrees !== null;
+  const heading = compass.headingDegrees ?? 0;
+
+  const rawDialTarget = isLive ? (360 - heading) % 360 : 0;
+  const rawNeedleTarget = target
+    ? isLive
+      ? (target.bearingDegrees - heading + 360) % 360
+      : target.bearingDegrees
+    : 0;
+
+  const [angles, setAngles] = useState<{ dial: number; needle: number }>(() => ({
+    dial: rawDialTarget,
+    needle: rawNeedleTarget,
+  }));
+
+  useEffect(() => {
+    setAngles((prev) => ({
+      dial: stepSmoothedAngle(prev.dial, rawDialTarget),
+      needle: stepSmoothedAngle(prev.needle, rawNeedleTarget),
+    }));
+  }, [rawDialTarget, rawNeedleTarget]);
+
+  return (
+    <section className="compass-stage" aria-label="Compass navigation dial">
+      <div className="compass-bezel">
+        <div className="compass-well">
+          <div className="compass-graduations" aria-hidden="true" />
+
+          <div className="compass-rose" style={{ transform: `rotate(${angles.dial}deg)` }}>
+            <svg className="compass-rose-svg" viewBox="0 0 240 240" aria-hidden="true">
+              <circle className="compass-ring-track" cx="120" cy="120" r="106" />
+              {MAJOR_TICKS.map((deg) => (
+                <line
+                  key={deg}
+                  className="compass-tick-major"
+                  x1="120"
+                  y1="10"
+                  x2="120"
+                  y2="19"
+                  transform={`rotate(${deg} 120 120)`}
+                />
+              ))}
+              {CARDINAL_POINTS.map((pt) => (
+                <text
+                  key={pt.letter}
+                  className={pt.north ? 'compass-cardinal compass-cardinal--north' : 'compass-cardinal'}
+                  x={pt.x}
+                  y={pt.y}
+                  transform={`rotate(${-angles.dial} ${pt.x} ${pt.y})`}
+                >
+                  {pt.letter}
+                </text>
+              ))}
+            </svg>
+          </div>
+
+          {target ? (
+            <div className="compass-needle-layer" style={{ transform: `rotate(${angles.needle}deg)` }}>
+              <svg className="compass-needle-svg" viewBox="0 0 240 240" aria-hidden="true">
+                <polygon className="compass-needle-pointer" points="120,6 130,34 120,28 110,34" />
+                <line className="compass-needle-tail" x1="120" y1="214" x2="120" y2="230" />
+              </svg>
+            </div>
+          ) : null}
+
+          <div className="compass-hub">
+            {target ? (
+              <>
+                <span className="telemetry-distance">{formatDistance(target.distanceMeters)}</span>
+                <div className="telemetry-row">
+                  <span className="telemetry-reading">
+                    {Math.round(target.bearingDegrees)}° {cardinalDirection(target.bearingDegrees)}
+                  </span>
+                  <span className="telemetry-eta">{target.walkMinutes} min walk</span>
+                </div>
+              </>
+            ) : (
+              <span className="telemetry-empty">{isLoading ? 'Scanning' : 'No target'}</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="compass-controls">
+        <p className="compass-mode-pill" role="status">
+          {isLive ? 'Live compass active' : 'North-Up Mode (no phone compass detected)'}
+        </p>
+
+        {compass.needsPermission ? (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => void compass.requestPermission()}
+          >
+            Enable Live Compass
+          </button>
+        ) : null}
+
+        {compass.permissionDenied ? (
+          <p className="compass-hint">Compass permission declined. Showing North-Up bearing.</p>
+        ) : null}
+      </div>
+    </section>
+  );
+}
