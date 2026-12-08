@@ -288,8 +288,12 @@ input:disabled {
   flex: 1.2 1 auto;
 }
 
+.mode-disclosure-btn {
+  white-space: nowrap;
+}
+
 .mode-secondary-row .mode-btn {
-  background-color: var(--color-recess);
+  background: transparent;
   border-color: var(--color-rule);
 }
 
