@@ -61,6 +61,11 @@ describe('Cine Compass App integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /back to #1/i }));
     expect(screen.getByText('First Cinema')).toBeInTheDocument();
 
+    expect(screen.getByRole('button', { name: /^cinema$/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /^bar$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /liquor store/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /looking for something else/i }));
     fireEvent.click(screen.getByRole('button', { name: /^bar$/i }));
     await waitFor(() => expect(screen.getByText('Midnight Bar')).toBeInTheDocument());
 
@@ -101,6 +106,7 @@ describe('Cine Compass App integration', () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole('button', { name: /looking for something else/i }));
     fireEvent.click(screen.getByRole('button', { name: /liquor store/i }));
     await waitFor(() => expect(screen.getByText('Mystery Bottle Shop')).toBeInTheDocument());
     expect(screen.getByText(/hours unconfirmed/i)).toBeInTheDocument();
@@ -219,6 +225,7 @@ describe('Cine Compass App integration', () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText('Initial Cinema')).toBeInTheDocument());
 
+    fireEvent.click(screen.getByRole('button', { name: /looking for something else/i }));
     fireEvent.click(screen.getByRole('button', { name: /^bar$/i }));
     await waitFor(() => expect(screen.getByText('Night Owl Tavern')).toBeInTheDocument());
     expect(screen.queryByText('Daytime Cafe Bar')).not.toBeInTheDocument();
@@ -377,6 +384,7 @@ describe('Cine Compass App integration', () => {
       expect(screen.queryByText(/scanning nearby venues/i)).not.toBeInTheDocument();
 
       // Switch modes mid-flight: aborts pending cinema fetch cleanly without showing error
+      fireEvent.click(screen.getByRole('button', { name: /looking for something else/i }));
       fireEvent.click(screen.getByRole('button', { name: /^bar$/i }));
       await waitFor(() => expect(screen.getByText('Night Cap Bar')).toBeInTheDocument());
       expect(cinemaSignalAborted).toBe(true);
