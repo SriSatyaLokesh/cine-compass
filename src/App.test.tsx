@@ -114,7 +114,7 @@ describe('Cine Compass App integration', () => {
       ok: true,
       json: async () => ({
         elements: [
-          { type: 'node', id: 401, lat: 51.508, lon: -0.128, tags: { name: 'Prince Charles Cinema' } },
+          { type: 'node', id: 401, lat: 19.077, lon: 72.878, tags: { name: 'Regal Cinema' } },
         ],
       }),
     } as Response);
@@ -124,12 +124,13 @@ describe('Cine Compass App integration', () => {
     const manualBtn = await screen.findByRole('button', { name: /set location manually/i });
     fireEvent.click(manualBtn);
 
-    fireEvent.click(screen.getByRole('button', { name: /^london$/i }));
+    expect(screen.queryByRole('button', { name: /new york/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^mumbai$/i }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('status')).toHaveTextContent('Location updated');
     expect(JSON.parse(localStorage.getItem('cine-compass:manual-coords') ?? 'null')).toEqual({
-      lat: 51.5074,
-      lng: -0.1278,
+      lat: 19.076,
+      lng: 72.8777,
     });
 
     fireEvent.change(screen.getByLabelText(/showtime proxy url/i), {
@@ -147,7 +148,7 @@ describe('Cine Compass App integration', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /close settings/i }));
-    await waitFor(() => expect(screen.getByText('Prince Charles Cinema')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Regal Cinema')).toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalled();
   });
 
@@ -297,10 +298,10 @@ describe('Cine Compass App integration', () => {
 
     const proxyInput = screen.getByLabelText(/showtime proxy url/i);
     fireEvent.change(proxyInput, { target: { value: 'https://unsaved-proxy.example/api' } });
-    fireEvent.click(screen.getByRole('button', { name: /^london$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^mumbai$/i }));
 
     expect(proxyInput).toHaveValue('https://unsaved-proxy.example/api');
-    expect(screen.getByLabelText(/latitude/i)).toHaveValue(51.5074);
+    expect(screen.getByLabelText(/latitude/i)).toHaveValue(19.076);
 
     fireEvent.click(screen.getByRole('button', { name: /use live gps/i }));
     expect(proxyInput).toHaveValue('https://unsaved-proxy.example/api');
