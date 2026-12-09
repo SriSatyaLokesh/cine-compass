@@ -240,4 +240,56 @@ describe('overpass discovery', () => {
 
     expect(abortFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('falls back to Photon reverse API when Overpass is unavailable in production defaults', async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('overpass-api.de')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ error: 'You are permanently banned from overpass-api.de' }),
+        } as Response;
+      }
+      if (url.includes('osm_tag=amenity%3Abar')) {
+        return {
+          ok: true,
+          text: async () =>
+            JSON.stringify({
+              features: [
+                {
+                  geometry: { coordinates: [77.595, 12.972] },
+                  properties: { osm_type: 'N', osm_id: 501, name: 'Skyye', street: 'Vittal Mallya Rd' },
+                },
+                {
+                  geometry: { coordinates: [77.75, 13.15] }, // > 3 km away, filtered out
+                  properties: { osm_type: 'N', osm_id: 502, name: 'Too Far Bar' },
+                },
+              ],
+            }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        text: async () =>
+          JSON.stringify({
+            features: [
+              {
+                geometry: { coordinates: [77.596, 12.973] },
+                properties: { osm_type: 'W', osm_id: 601, name: 'The Biere Club', city: 'Bengaluru' },
+              },
+            ],
+          }),
+      } as Response;
+    });
+
+    const res = await fetchNearbyVenues('bar', coords, {
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      storage: createMemoryStorage(),
+    });
+
+    expect(res.radiusMeters).toBe(3000);
+    expect(res.venues.map((v) => v.name)).toEqual(['Skyye', 'The Biere Club']);
+    expect(res.venues[0].address).toBe('Vittal Mallya Rd');
+    expect(res.venues[1].osmId).toBe('way/601');
+  });
 });

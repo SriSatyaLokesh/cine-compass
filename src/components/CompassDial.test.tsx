@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RankedTarget } from '../lib/types';
 import { CompassDial } from './CompassDial';
@@ -46,6 +46,27 @@ describe('CompassDial', () => {
       render(<CompassDial target={sampleTarget} />);
       expect(screen.getByText('Tap below to enable live phone compass')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /enable live compass/i })).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'DeviceOrientationEvent', {
+        configurable: true,
+        value: original,
+      });
+    }
+  });
+
+  it('shows actionable guidance instead of false decline message when permission is blocked', async () => {
+    const requestPermission = vi.fn().mockResolvedValue('denied');
+    const original = window.DeviceOrientationEvent;
+    Object.defineProperty(window, 'DeviceOrientationEvent', {
+      configurable: true,
+      value: { requestPermission },
+    });
+
+    try {
+      render(<CompassDial target={sampleTarget} />);
+      fireEvent.click(screen.getByRole('button', { name: /enable live compass/i }));
+      expect(await screen.findByText(/allow motion & orientation in safari settings/i)).toBeInTheDocument();
+      expect(requestPermission).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperty(window, 'DeviceOrientationEvent', {
         configurable: true,

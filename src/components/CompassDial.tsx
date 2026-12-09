@@ -119,7 +119,7 @@ export function CompassDial({ target, isLoading = false }: CompassDialProps) {
         {compass.needsPermission ? (
           <button
             type="button"
-            className="btn btn--secondary"
+            className="btn btn--primary"
             onClick={() => void compass.requestPermission()}
           >
             Enable Live Compass
@@ -127,7 +127,13 @@ export function CompassDial({ target, isLoading = false }: CompassDialProps) {
         ) : null}
 
         {compass.permissionDenied ? (
-          <p className="compass-hint">Compass permission declined. Showing North-Up bearing.</p>
+          <p className="compass-hint">
+            {compass.deniedReason === 'insecure-context'
+              ? 'Live compass requires HTTPS. Open the https:// site on your phone.'
+              : compass.deniedReason === 'ios-non-safari'
+                ? 'iOS blocks compass prompts in this browser. Open in Safari for live compass, or use North-Up bearing.'
+                : 'Browser blocked compass access without prompting. Allow Motion & Orientation in Safari Settings, or tap Enable Live Compass to retry.'}
+          </p>
         ) : null}
       </div>
     </section>
