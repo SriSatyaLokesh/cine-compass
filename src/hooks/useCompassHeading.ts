@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { stepSmoothedAngle } from '../lib/geo';
 
+export type CompassDeniedReason = 'none' | 'insecure-context' | 'ios-non-safari' | 'blocked';
+
 export interface CompassHeadingState {
   headingDegrees: number | null;
   mode: 'live' | 'north-up';
   needsPermission: boolean;
   permissionDenied: boolean;
+  deniedReason: CompassDeniedReason;
   requestPermission: () => Promise<void>;
 }
 
@@ -19,12 +22,30 @@ type CompassOrientationEvent = DeviceOrientationEvent & {
 
 const normalizeDegrees = (deg: number): number => ((deg % 360) + 360) % 360;
 
-function getRequestPermissionFn(): (() => Promise<string>) | undefined {
+function hasOrientationPermissionApi(): boolean {
   if (typeof DeviceOrientationEvent === 'undefined') {
-    return undefined;
+    return false;
   }
-  const fn = (DeviceOrientationEvent as unknown as OrientationPermissionApi).requestPermission;
-  return typeof fn === 'function' ? fn.bind(DeviceOrientationEvent) : undefined;
+  return (
+    typeof (DeviceOrientationEvent as unknown as OrientationPermissionApi).requestPermission ===
+    'function'
+  );
+}
+
+function detectDeniedReason(): CompassDeniedReason {
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    return 'insecure-context';
+  }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isNonSafariIos =
+    isIos &&
+    (/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|FBAN|FBAV|Instagram|Line|MicroMessenger/i.test(ua) ||
+      !/Safari/i.test(ua));
+  if (isNonSafariIos) {
+    return 'ios-non-safari';
+  }
+  return 'blocked';
 }
 
 function extractCompassHeading(event: CompassOrientationEvent): number | null {
@@ -55,32 +76,56 @@ function extractCompassHeading(event: CompassOrientationEvent): number | null {
 
 /** Tracks cross-platform compass heading in [0, 360), defaulting to north-up until sensor data arrives. */
 export function useCompassHeading(): CompassHeadingState {
-  const hasPermissionGate = getRequestPermissionFn() !== undefined;
+  const hasPermissionGate = hasOrientationPermissionApi();
   const [permitted, setPermitted] = useState(!hasPermissionGate);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [deniedReason, setDeniedReason] = useState<CompassDeniedReason>('none');
   const [headingDegrees, setHeadingDegrees] = useState<number | null>(null);
   const continuousAngleRef = useRef<number | null>(null);
 
-  const requestPermission = useCallback(async () => {
-    const requestFn = getRequestPermissionFn();
-    if (!requestFn) {
+  // Keep synchronous (non-async) so iOS WebKit preserves transient user activation.
+  const requestPermission = useCallback((): Promise<void> => {
+    const doe =
+      typeof DeviceOrientationEvent !== 'undefined'
+        ? (DeviceOrientationEvent as unknown as OrientationPermissionApi)
+        : undefined;
+    if (!doe || typeof doe.requestPermission !== 'function') {
       setPermitted(true);
       setPermissionDenied(false);
-      return;
+      setDeniedReason('none');
+      return Promise.resolve();
     }
 
     try {
-      const result = await requestFn();
-      if (result === 'granted') {
-        setPermitted(true);
-        setPermissionDenied(false);
-      } else {
-        setPermitted(false);
-        setPermissionDenied(true);
-      }
+      return Promise.resolve(doe.requestPermission())
+        .then((result) => {
+          if (result === 'granted') {
+            const dme =
+              typeof DeviceMotionEvent !== 'undefined'
+                ? (DeviceMotionEvent as unknown as OrientationPermissionApi)
+                : undefined;
+            if (dme && typeof dme.requestPermission === 'function') {
+              void Promise.resolve(dme.requestPermission()).catch(() => undefined);
+            }
+            setPermitted(true);
+            setPermissionDenied(false);
+            setDeniedReason('none');
+          } else {
+            setPermitted(false);
+            setPermissionDenied(true);
+            setDeniedReason(detectDeniedReason());
+          }
+        })
+        .catch(() => {
+          setPermitted(false);
+          setPermissionDenied(true);
+          setDeniedReason(detectDeniedReason());
+        });
     } catch {
       setPermitted(false);
       setPermissionDenied(true);
+      setDeniedReason(detectDeniedReason());
+      return Promise.resolve();
     }
   }, []);
 
@@ -117,6 +162,7 @@ export function useCompassHeading(): CompassHeadingState {
     mode: headingDegrees === null ? 'north-up' : 'live',
     needsPermission: !permitted,
     permissionDenied,
+    deniedReason,
     requestPermission,
   };
 }
